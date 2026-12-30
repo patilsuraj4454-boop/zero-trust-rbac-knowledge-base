@@ -289,3 +289,8 @@ happens on every path.
 ## Web dashboard
 
 Open `dashboard.html` in any browser (no server or network needed) to try role switching, protected queries, prompt-injection blocking, PII masking, corpus access mapping, and the audit log.
+
+
+## Production readiness
+
+This live-wired MVP runs locally or in Docker with `HOST`/`PORT`, `/health`, request-size limits, safe JSON errors, structured JSON logs, and CI. Enterprise production still requires SSO/OIDC identity, a persistent vector database, centralized audit storage, and policy administration. No fake external integration is included.

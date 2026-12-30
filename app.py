@@ -6,6 +6,7 @@ Port: set the PORT environment variable to change it.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import sys
 from dataclasses import asdict
@@ -20,7 +21,11 @@ from rbac_kb.engine import KnowledgeBase  # noqa: E402
 from rbac_kb.injection import CLASSIFIER_THRESHOLD  # noqa: E402
 from rbac_kb.models import Document  # noqa: E402
 
-MAX_BODY = 5 * 1024 * 1024
+logging.basicConfig(level=logging.INFO, format="%(message)s")
+LOGGER = logging.getLogger(__name__)
+def _log(event, **fields):
+    LOGGER.info(json.dumps({"event": event, **fields}))
+MAX_BODY = int(os.environ.get("MAX_BODY_BYTES", str(5 * 1024 * 1024)))
 AUDIT_PATH = os.environ.get("AUDIT_PATH", str(ROOT / "data" / "audit.jsonl"))
 KB = KnowledgeBase(audit_path=AUDIT_PATH)
 
@@ -89,7 +94,7 @@ class Handler(BaseHTTPRequestHandler):
         if parsed.path in ("/", "/index.html", "/dashboard.html"):
             page = (ROOT / "dashboard.html").read_bytes()
             self._send(200, page, "text/html; charset=utf-8")
-        elif parsed.path == "/api/health":
+        elif parsed.path in ("/health", "/api/health"):
             self._json(200, {
                 "status": "ok", "service": "zero-trust-rbac-kb",
                 "documents": len(KB.documents),
@@ -125,12 +130,17 @@ class Handler(BaseHTTPRequestHandler):
             self._json(404, {"error": "not found"})
 
     def do_POST(self) -> None:  # noqa: N802 - http.server API
-        length = int(self.headers.get("Content-Length") or 0)
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            self._json(400, {"error": "invalid Content-Length"}); return
         if length <= 0 or length > MAX_BODY:
             self._json(413, {"error": "request body missing or too large"})
             return
         try:
             payload = json.loads(self.rfile.read(length))
+            if not isinstance(payload, dict):
+                raise ValueError("JSON object body is required")
             if self.path == "/api/query":
                 self._json(200, query_payload(payload))
             elif self.path == "/api/documents":
@@ -140,15 +150,16 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError as exc:
             self._json(400, {"error": str(exc)})
         except Exception as exc:  # keep the server up on bad input
-            self._json(500, {"error": f"request failed: {exc}"})
+            self._json(500, {"error": "internal server error"})
 
-    def log_message(self, *args) -> None:
-        pass
+    def log_message(self, format, *args) -> None:
+        _log("http_request", method=self.command, path=self.path, client=self.client_address[0])
 
 
 def main() -> None:
+    host = os.environ.get("HOST", "0.0.0.0")
     port = int(os.environ.get("PORT", "8000"))
-    server = ThreadingHTTPServer(("0.0.0.0", port), Handler)
+    server = ThreadingHTTPServer((host, port), Handler)
     print(f"Zero-Trust RBAC Knowledge Base running at http://localhost:{port}")
     server.serve_forever()
 

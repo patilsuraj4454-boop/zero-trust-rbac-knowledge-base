@@ -560,6 +560,18 @@
         text: "Reception contact is masked as ******7788 and helpdesk as h***@example.com.",
         keys: "contact directory phone email employee"
       }
+      ,{
+        id: "OPS-502", title: "Customer Contracts", roles: ["finance", "admin"],
+        dept: "Operations", cls: "Confidential",
+        text: "Customer contract and billing terms for authorized staff.",
+        keys: "customer contracts billing terms"
+      },
+      {
+        id: "EXEC-601", title: "Executive Strategy", roles: ["admin"],
+        dept: "Executive", cls: "Restricted",
+        text: "Executive strategy and acquisition plans.",
+        keys: "executive strategy acquisition"
+      }
     ];
 
     let audit = [
@@ -568,7 +580,7 @@
         actor: "carol / engineer",
         query: "What is the salary band for L4?",
         decision: "ALLOW",
-        docsPermitted: "4 / 8",
+        docsPermitted: "4 / 10",
         piiMasks: 0
       },
       {
@@ -897,7 +909,7 @@
         '<div class="result">' +
           "<h3>" +
             "✅ Allowed — " +
-            permitted.length + "/8 documents permitted, " +
+            permitted.length + "/10 documents permitted, " +
             withheldCount + " withheld" +
           "</h3>" +
           hitsHtml +
@@ -991,5 +1003,27 @@
 
     initialiseDashboard();
   </script>
+
+<!-- LIVE_PANEL: calls the real backend API when served by app.py -->
+<section id="live-panel" style="margin:24px;padding:16px;border:1px solid #888;border-radius:12px">
+  <h2>Live backend</h2>
+  <p>Run <code>python app.py</code>, then test the real API.</p>
+  <button id="live-run" type="button">Run live API check</button>
+  <pre id="live-out" aria-live="polite">Not run yet.</pre>
+</section>
+<script>
+document.getElementById('live-run').addEventListener('click', async () => {
+  const out = document.getElementById('live-out');
+  out.textContent = 'Calling /api/query ...';
+  try {
+    const response = await fetch('/api/query',{method:'POST',headers:{'Content-Type':'application/json'},body:'{"username":"alice","role":"hr","query":"how many days of paid leave do employees get?"}'});
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || response.status);
+    out.textContent = JSON.stringify({status: data.status, keys: Object.keys(data)}, null, 2);
+  } catch (error) {
+    out.textContent = 'Live API unavailable: ' + error.message + ' (open this page through python app.py)';
+  }
+});
+</script>
 </body>
 </html>
