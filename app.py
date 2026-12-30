@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "src"))
 
 from rbac_kb.engine import KnowledgeBase  # noqa: E402
+from rbac_kb.injection import CLASSIFIER_THRESHOLD  # noqa: E402
 from rbac_kb.models import Document  # noqa: E402
 
 MAX_BODY = 5 * 1024 * 1024
@@ -34,6 +35,19 @@ def query_payload(payload: dict) -> dict:
     result = KB.query(username, role, query, top_k=top_k)
     body = asdict(result)
     body["ok"] = result.ok
+    # Each hit already carries score/vector_score (TF-IDF cosine). The
+    # nested block mirrors the flat injection_* fields for convenience.
+    body["injection_classifier"] = {
+        "probability": result.injection_probability,
+        "rule_score": result.injection_rule_score,
+        "threshold": CLASSIFIER_THRESHOLD,
+        "decision": (
+            "not_evaluated" if result.injection_probability is None
+            else "blocked" if result.status == "blocked" else "allowed"
+        ),
+        "decision_reasons": result.injection_decision_reasons,
+        "top_tokens": result.injection_top_tokens,
+    }
     return body
 
 
@@ -76,8 +90,18 @@ class Handler(BaseHTTPRequestHandler):
             page = (ROOT / "dashboard.html").read_bytes()
             self._send(200, page, "text/html; charset=utf-8")
         elif parsed.path == "/api/health":
-            self._json(200, {"status": "ok", "service": "zero-trust-rbac-kb",
-                             "documents": len(KB.documents)})
+            self._json(200, {
+                "status": "ok", "service": "zero-trust-rbac-kb",
+                "documents": len(KB.documents),
+                "classifier": {
+                    "type": "multinomial_naive_bayes",
+                    "training_samples": KB.classifier.training_sample_count,
+                    "injection_samples": KB.classifier.sample_counts["injection"],
+                    "benign_samples": KB.classifier.sample_counts["benign"],
+                    "vocabulary_size": KB.classifier.vocabulary_size,
+                    "threshold": CLASSIFIER_THRESHOLD,
+                },
+            })
         elif parsed.path == "/api/users":
             self._json(200, {"users": [asdict(u) for u in KB.users.values()]})
         elif parsed.path == "/api/docs":

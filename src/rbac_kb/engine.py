@@ -3,7 +3,8 @@
 Order of operations for every query (this order is the security property):
   1. Authenticate the caller and verify the claimed role matches the
      registered role (role spoofing is denied).
-  2. Run the prompt-injection guardrail on the raw query; block on a hit.
+  2. Run the prompt-injection guardrail (weighted rules + Naive Bayes
+     classifier) on the raw query; block on a hit.
   3. Metadata filter: keep ONLY documents whose ``allowed_roles`` contains
      the caller's role. This happens BEFORE retrieval, so restricted
      documents cannot influence ranking, snippets, or term statistics.
@@ -16,6 +17,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from .audit import AuditLog
+from .classifier import NaiveBayesClassifier, get_default_classifier
 from .data import DOCUMENTS, USERS
 from .injection import check_query
 from .models import Document, Principal, QueryResult, SearchHit
@@ -32,10 +34,13 @@ class KnowledgeBase:
         documents: list[Document] | None = None,
         users: dict[str, Principal] | None = None,
         audit_path: str | Path | None = DEFAULT_AUDIT_PATH,
+        classifier: NaiveBayesClassifier | None = None,
     ):
         self.documents = list(documents) if documents is not None else list(DOCUMENTS)
         self.users = dict(users) if users is not None else dict(USERS)
         self.audit = AuditLog(audit_path) if audit_path is not None else None
+        # Trained once at startup from the bundled labelled samples.
+        self.classifier = classifier or get_default_classifier()
 
     # -- authentication ----------------------------------------------------
     def authenticate(self, username: str, claimed_role: str) -> Principal | None:
@@ -60,6 +65,7 @@ class KnowledgeBase:
             result = QueryResult(
                 status="denied",
                 message="Authentication failed: unknown user or role mismatch.",
+                injection_decision_reasons=["authentication_failed"],
                 total_doc_count=total,
             )
             self._log(username, claimed_role, query, result, reason="auth_failed")
@@ -69,12 +75,13 @@ class KnowledgeBase:
             result = QueryResult(
                 status="denied",
                 message="Empty query.",
+                injection_decision_reasons=["empty_query"],
                 total_doc_count=total,
             )
             self._log(username, claimed_role, query, result, reason="empty_query")
             return result
 
-        verdict = check_query(query)
+        verdict = check_query(query, classifier=self.classifier)
         if verdict.blocked:
             result = QueryResult(
                 status="blocked",
@@ -83,6 +90,10 @@ class KnowledgeBase:
                     + ", ".join(verdict.reasons)
                 ),
                 injection_reasons=verdict.reasons,
+                injection_probability=verdict.classifier_probability,
+                injection_rule_score=verdict.score,
+                injection_top_tokens=verdict.top_tokens,
+                injection_decision_reasons=verdict.decision_reasons,
                 total_doc_count=total,
             )
             self._log(
@@ -106,6 +117,7 @@ class KnowledgeBase:
                     department=doc.department,
                     classification=doc.classification,
                     score=score,
+                    vector_score=score,
                     snippet=masked.text,
                     pii_masked=masked.total,
                 )
@@ -119,6 +131,10 @@ class KnowledgeBase:
             ),
             hits=hits,
             injection_reasons=verdict.reasons,  # near-miss flags, if any
+            injection_probability=verdict.classifier_probability,
+            injection_rule_score=verdict.score,
+            injection_top_tokens=verdict.top_tokens,
+            injection_decision_reasons=verdict.decision_reasons,
             permitted_doc_count=len(permitted),
             total_doc_count=total,
             pii_masked_total=pii_total,
@@ -141,6 +157,9 @@ class KnowledgeBase:
                 "reason": reason,
                 "injection_reasons": result.injection_reasons,
                 "injection_score": injection_score,
+                "injection_probability": result.injection_probability,
+                "injection_decision_reasons": result.injection_decision_reasons,
+                "returned_vector_scores": [h.vector_score for h in result.hits],
                 "permitted_doc_count": result.permitted_doc_count,
                 "total_doc_count": result.total_doc_count,
                 "returned_doc_ids": [h.doc_id for h in result.hits],

@@ -39,9 +39,14 @@ class SearchHit:
     title: str
     department: str
     classification: str
-    score: float
+    score: float  # TF-IDF cosine similarity, in (0, 1]
     snippet: str  # PII-masked excerpt
     pii_masked: int = 0
+    vector_score: float = 0.0  # explicit alias of ``score``
+
+    def __post_init__(self) -> None:
+        if not self.vector_score:
+            self.vector_score = self.score
 
 
 @dataclass
@@ -50,6 +55,12 @@ class QueryResult:
     message: str
     hits: list[SearchHit] = field(default_factory=list)
     injection_reasons: list[str] = field(default_factory=list)
+    # Guardrail detail. Probability is None when the guardrail never ran
+    # (authentication failure / empty query).
+    injection_probability: float | None = None
+    injection_rule_score: int = 0
+    injection_top_tokens: list[dict] = field(default_factory=list)
+    injection_decision_reasons: list[str] = field(default_factory=list)
     permitted_doc_count: int = 0
     total_doc_count: int = 0
     pii_masked_total: int = 0

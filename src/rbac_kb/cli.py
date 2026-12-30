@@ -20,9 +20,16 @@ from .models import QueryResult
 
 def _print_result(result: QueryResult) -> None:
     print(f"[{result.status.upper()}] {result.message}")
+    if result.injection_probability is not None:
+        print(
+            f"  injection_probability={result.injection_probability} "
+            f"rule_score={result.injection_rule_score} "
+            f"decision={'; '.join(result.injection_decision_reasons)}"
+        )
     for hit in result.hits:
         print(
-            f"  - {hit.title}  (score={hit.score}, dept={hit.department}, "
+            f"  - {hit.title}  (vector_score={hit.vector_score}, "
+            f"dept={hit.department}, "
             f"{hit.classification}, pii_masked={hit.pii_masked})"
         )
         print(f"    {hit.snippet}")
