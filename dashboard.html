@@ -338,7 +338,7 @@
     <section class="stats">
       <div class="card">
         <span>Documents</span>
-        <b>8</b>
+        <b id="docCount">10</b>
         <small id="visibleCount">Visible to selected role: —</small>
       </div>
       <div class="card">
@@ -588,7 +588,7 @@
         actor: "bob / finance",
         query: "What is the salary band for L4?",
         decision: "ALLOW",
-        docsPermitted: "5 / 8",
+        docsPermitted: "5 / 10",
         piiMasks: 4
       },
       {
@@ -637,8 +637,9 @@
       const permitted = permittedDocs();
       const withheldCount = DOCS.length - permitted.length;
 
+      byId("docCount").textContent = DOCS.length;
       byId("visibleCount").textContent =
-        "Visible to " + role + ": " + permitted.length + " of 8";
+        "Visible to " + role + ": " + permitted.length + " of " + DOCS.length;
 
       byId("accessNote").textContent =
         permitted.length +
@@ -930,7 +931,7 @@
         currentUser() + " / " + currentRole(),
         query,
         "ALLOW",
-        permitted.length + " / 8",
+        permitted.length + " / " + DOCS.length,
         masks
       );
     }
