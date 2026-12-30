@@ -6,6 +6,29 @@ done in a vector database — with a prompt-injection guardrail in front and
 a full audit trail behind. Pure Python 3 standard library: no external
 packages, no API keys, no network calls.
 
+## Quickstart
+
+```bash
+git clone <this-repo-url>
+cd zero-trust-rbac-knowledge-base
+python app.py
+```
+
+Open http://localhost:8000 for the dashboard. No dependencies to install
+(standard library only). The JSON API: `POST /api/query` with
+`{"username": "carol", "role": "engineer", "query": "what is the salary band?"}`,
+`POST /api/documents` to add a document with `allowed_roles`,
+`GET /api/users`, `GET /api/docs?username=bob&role=finance` (permitted
+documents only), `GET /api/audit` for recent audit entries, and
+`GET /api/health`.
+
+With Docker instead:
+
+```bash
+docker build -t zero-trust-rbac-knowledge-base .
+docker run -p 8000:8000 zero-trust-rbac-knowledge-base
+```
+
 ## The problem
 
 Retrieval-augmented generation (RAG) systems typically embed every company
