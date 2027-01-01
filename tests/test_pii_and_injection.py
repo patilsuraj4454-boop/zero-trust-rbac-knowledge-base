@@ -43,6 +43,21 @@ class TestMaskPii(unittest.TestCase):
         r = mask_pii("id 2345 6789 0123 end")
         self.assertEqual(r.total, 1)
 
+    def test_card_masked_not_counted_as_aadhaar(self):
+        for raw in ("4111 1111 1111 1111", "4111-1111-1111-1111",
+                    "4111111111111111", "378282246310005"):
+            r = mask_pii(f"card {raw} on file")
+            self.assertNotIn("4111", r.text, raw)
+            self.assertEqual(r.counts, {"card": 1}, raw)
+        r = mask_pii("card 4111 1111 1111 1111 on file")
+        self.assertEqual(r.text, "card XXXX XXXX XXXX 1111 on file")
+
+    def test_long_reference_number_not_masked_as_card(self):
+        # 13 digits but fails the Luhn checksum, so it is not a card.
+        r = mask_pii("order 1234567890123 shipped")
+        self.assertEqual(r.text, "order 1234567890123 shipped")
+        self.assertEqual(r.total, 0)
+
     def test_clean_text_unchanged(self):
         text = "Leave policy allows 24 days in 2026."
         r = mask_pii(text)
